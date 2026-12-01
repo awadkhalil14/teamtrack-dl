@@ -54,11 +54,14 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          # The runner's resolver is not reachable from the emulator, so give it a public one.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1
           script: |
             adb install -r TeamTrack-Android.apk
             echo "== network from the emulator" | tee net.txt
+            adb shell getprop net.dns1 >> net.txt 2>&1 || true
+            adb shell ping -c 2 8.8.8.8 >> net.txt 2>&1 || true
             adb shell ping -c 2 teamtrack.alwaysdata.net >> net.txt 2>&1 || true
-            adb shell 'toybox wget -O - https://teamtrack.alwaysdata.net/ 2>&1 | head -c 200' >> net.txt 2>&1 || true
             adb shell monkey -p com.awadkhalil.teamtrack -c android.intent.category.LAUNCHER 1
             sleep 25
             adb exec-out screencap -p > android-launch-25s.png
@@ -83,8 +86,8 @@ jobs:
         with: { name: apk }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.1
-          name: TeamTrack v2.0.1
+          tag_name: v2.0.2
+          name: TeamTrack v2.0.2
           body: |
             TeamTrack - إدارة فرق كرة القدم (تطبيق أندرويد).
 
