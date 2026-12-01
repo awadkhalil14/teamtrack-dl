@@ -1,0 +1,12 @@
+name: teamtrack
+description: TeamTrack - football team management (native shell for the web app).
+publish_to: "none"
+version: 2.0.0+2
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  webview_flutter: ^4.10.0
+flutter:
+  uses-material-design: true
