@@ -41,37 +41,6 @@ jobs:
     needs: android
     runs-on: ubuntu-latest
     steps:
-      - name: Start host HTTP proxy for the emulator
-        run: |
-          cat > /tmp/proxy.js <<'EOF'
-          const net = require('net');
-          const http = require('http');
-          const server = http.createServer((req, res) => {
-            let u;
-            try { u = new URL(req.url); } catch (e) { res.destroy(); return; }
-            const p = http.request({ host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: req.method, headers: req.headers }, (r) => {
-              res.writeHead(r.statusCode, r.headers); r.pipe(res);
-            });
-            req.pipe(p);
-            p.on('error', () => res.destroy());
-          });
-          server.on('connect', (req, socket, head) => {
-            const [host, port] = req.url.split(':');
-            const target = net.connect(Number(port) || 443, host, () => {
-              socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-              target.write(head);
-              target.pipe(socket); socket.pipe(target);
-            });
-            target.on('error', () => socket.destroy());
-          });
-          server.listen(8888, '0.0.0.0', () => console.log('proxy listening on 8888'));
-          EOF
-          nohup node /tmp/proxy.js > /tmp/proxy.log 2>&1 &
-          sleep 3
-          cat /tmp/proxy.log
-          curl -s -o /dev/null -w 'proxy-test:%{http_code}\n' -x http://127.0.0.1:8888 https://teamtrack.alwaysdata.net/
-      - uses: actions/download-artifact@v4
-        with: { name: apk }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -84,25 +53,17 @@ jobs:
           target: google_apis
           disable-animations: true
           # The runner's resolver is not reachable from the emulator, so give it a public one.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -http-proxy http://127.0.0.1:8888
           script: |
-            set +e
             adb install -r TeamTrack-Android.apk
-            adb logcat -c
-            adb shell am start -n com.awadkhalil.teamtrack/.MainActivity > net.txt 2>&1
-            for i in 1 2 3 4 5 6 7 8; do
-              sleep 5
-              echo "t=$((i*5))s pid=$(adb shell pidof com.awadkhalil.teamtrack | tr -d '\r')" >> timeline.txt
-              adb exec-out screencap -p > shot-$((i*5))s.png
-            done
-            adb logcat -d > logcat-full.txt
-            adb logcat -d -b crash > crash.txt
-            grep -iE "teamtrack|flutter|chromium|FATAL|ANR|SIGSEGV" logcat-full.txt | tail -120 > logcat-filtered.txt
-            cp shot-40s.png android-launch.png
-            exit 0
+            adb shell monkey -p com.awadkhalil.teamtrack -c android.intent.category.LAUNCHER 1
+            sleep 40
+            adb shell pidof com.awadkhalil.teamtrack > pid.txt && echo "PROCESS_ALIVE $(cat pid.txt)" || echo PROCESS_DEAD
+            adb exec-out screencap -p > android-launch.png
+            adb logcat -d -s flutter:V chromium:E AndroidRuntime:E > logcat.txt || true
+            adb shell dumpsys package com.awadkhalil.teamtrack | grep -E "versionName|firstInstallTime" > pkg.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-evidence, path: "shot-*.png\ntimeline.txt\nlogcat-full.txt\nlogcat-filtered.txt\ncrash.txt\nnet.txt" }
+        with: { name: android-evidence, path: "android-launch.png\nlogcat.txt\npkg.txt\npid.txt" }
   release:
     needs: [android, android-emulator]
     runs-on: ubuntu-latest
@@ -111,8 +72,8 @@ jobs:
         with: { name: apk }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.6
-          name: TeamTrack v2.0.6
+          tag_name: v2.0.7
+          name: TeamTrack v2.0.7
           body: |
             TeamTrack - إدارة فرق كرة القدم (تطبيق أندرويد).
 
