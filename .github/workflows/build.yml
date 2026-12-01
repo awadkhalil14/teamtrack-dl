@@ -50,7 +50,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 30
           arch: x86_64
           target: google_apis
           disable-animations: true
@@ -60,24 +60,40 @@ jobs:
             set +e
             adb install -r TeamTrack-Android.apk
             adb logcat -c
-            echo "== network from the emulator" > net.txt
-            adb shell getprop net.dns1 >> net.txt 2>&1
-            adb shell ping -c 2 teamtrack.alwaysdata.net >> net.txt 2>&1
-            adb shell am start -n com.awadkhalil.teamtrack/.MainActivity >> net.txt 2>&1
-            for i in 1 2 3 4 5 6 7 8; do
+            echo "== network" > net.txt
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+              if adb shell ping -c 1 teamtrack.alwaysdata.net 2>&1 | grep -q "185.31.40.17"; then
+                echo "dns ok after $((i*5))s" >> net.txt; break
+              fi
               sleep 5
-              echo "t=$((i*5))s focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r') pid=$(adb shell pidof com.awadkhalil.teamtrack | tr -d '\r')" >> timeline.txt
-              adb exec-out screencap -p > shot-$((i*5))s.png
             done
+            adb shell ping -c 1 teamtrack.alwaysdata.net >> net.txt 2>&1
+            adb shell getprop net.dns1 >> net.txt 2>&1
+
+            watch() { # $1 = tag
+              for i in 1 2 3 4 5 6 7 8; do
+                sleep 5
+                echo "$1 t=$((i*5))s pid=$(adb shell pidof com.awadkhalil.teamtrack | tr -d '\r') focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')" >> timeline.txt
+                adb exec-out screencap -p > "$1-$((i*5))s.png"
+                if [ $((i % 2)) -eq 0 ]; then adb logcat -d -b crash > "crash-$1-$((i*5))s.txt"; fi
+              done
+            }
+
+            adb shell am start -n com.awadkhalil.teamtrack/.MainActivity >> net.txt 2>&1
+            watch a
+            if [ -z "$(adb shell pidof com.awadkhalil.teamtrack | tr -d '\r')" ]; then
+              echo "== first launch ended, retrying with impeller disabled" >> timeline.txt
+              adb shell am start -n com.awadkhalil.teamtrack/.MainActivity --ez enable-impeller false >> net.txt 2>&1
+              watch b
+            fi
             adb logcat -d > logcat-full.txt
             adb logcat -d -b crash > crash.txt
-            grep -iE "teamtrack|flutter|chromium|FATAL|ANR" logcat-full.txt | tail -100 > logcat-filtered.txt
-            adb shell dumpsys meminfo com.awadkhalil.teamtrack | head -25 > meminfo.txt 2>&1
-            cp shot-40s.png android-launch.png
+            grep -iE "teamtrack|flutter|chromium|FATAL|ANR|SIGSEGV|impeller" logcat-full.txt | tail -120 > logcat-filtered.txt
+            cp "$(ls -1 a-40s.png b-40s.png 2>/dev/null | tail -1)" android-launch.png
             exit 0
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-evidence, path: "shot-*.png\ntimeline.txt\nlogcat-full.txt\nlogcat-filtered.txt\ncrash.txt\nmeminfo.txt\nnet.txt" }
+        with: { name: android-evidence, path: "a-*.png\nb-*.png\ncrash-*.txt\ntimeline.txt\nlogcat-full.txt\nlogcat-filtered.txt\ncrash.txt\nnet.txt" }
   release:
     needs: [android, android-emulator]
     runs-on: ubuntu-latest
@@ -86,8 +102,8 @@ jobs:
         with: { name: apk }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.4
-          name: TeamTrack v2.0.4
+          tag_name: v2.0.5
+          name: TeamTrack v2.0.5
           body: |
             TeamTrack - إدارة فرق كرة القدم (تطبيق أندرويد).
 
