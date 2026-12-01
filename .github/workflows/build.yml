@@ -56,15 +56,25 @@ jobs:
           disable-animations: true
           script: |
             adb install -r TeamTrack-Android.apk
+            echo "== network from the emulator" | tee net.txt
+            adb shell ping -c 2 teamtrack.alwaysdata.net >> net.txt 2>&1 || true
+            adb shell 'toybox wget -O - https://teamtrack.alwaysdata.net/ 2>&1 | head -c 200' >> net.txt 2>&1 || true
             adb shell monkey -p com.awadkhalil.teamtrack -c android.intent.category.LAUNCHER 1
-            sleep 45
+            sleep 25
+            adb exec-out screencap -p > android-launch-25s.png
+            sleep 30
             adb shell pidof com.awadkhalil.teamtrack > pid.txt && echo "PROCESS_ALIVE $(cat pid.txt)" || echo PROCESS_DEAD
             adb exec-out screencap -p > android-launch.png
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1 || true
+            echo "== page text seen by the system" | tee ui-text.txt
+            (grep -o 'text="[^"]*"' ui.xml | head -40) >> ui-text.txt 2>&1 || true
+            (grep -c 'TeamTrack' ui.xml || true) >> ui-text.txt 2>&1 || true
             adb logcat -d -s flutter:V chromium:E AndroidRuntime:E > logcat.txt || true
             adb shell dumpsys package com.awadkhalil.teamtrack | grep -E "versionName|firstInstallTime|signatures" > pkg.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-evidence, path: "android-launch.png\nlogcat.txt\npkg.txt\npid.txt" }
+        with: { name: android-evidence, path: "android-launch.png\nandroid-launch-25s.png\nlogcat.txt\npkg.txt\npid.txt\nnet.txt\nui-text.txt\nui.xml" }
   release:
     needs: [android, android-emulator]
     runs-on: ubuntu-latest
@@ -73,8 +83,8 @@ jobs:
         with: { name: apk }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: TeamTrack v2.0.0
+          tag_name: v2.0.1
+          name: TeamTrack v2.0.1
           body: |
             TeamTrack - إدارة فرق كرة القدم (تطبيق أندرويد).
 

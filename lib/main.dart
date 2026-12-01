@@ -38,9 +38,11 @@ class _HomeState extends State<Home> {
       ..setBackgroundColor(const Color(0xFF0B1220))
       ..setNavigationDelegate(NavigationDelegate(
         onPageStarted: (_) => setState(() { _loading = true; _failed = false; }),
-        onPageFinished: (_) => setState(() => _loading = false),
+        onPageFinished: (_) => setState(() { _loading = false; _failed = false; }),
+        // Only a main-frame failure means the app could not open the site. A failing
+        // subresource (analytics, favicon, push) must never cover a page that loaded.
         onWebResourceError: (e) {
-          if (e.isForMainFrame ?? true) setState(() { _failed = true; _loading = false; });
+          if (e.isForMainFrame == true) setState(() { _failed = true; _loading = false; });
         },
       ))
       ..loadRequest(Uri.parse(kAppUrl));
