@@ -57,29 +57,27 @@ jobs:
           # The runner's resolver is not reachable from the emulator, so give it a public one.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1
           script: |
+            set +e
             adb install -r TeamTrack-Android.apk
-            adb logcat -c || true
+            adb logcat -c
             echo "== network from the emulator" > net.txt
-            adb shell getprop net.dns1 >> net.txt 2>&1 || true
-            adb shell ping -c 2 teamtrack.alwaysdata.net >> net.txt 2>&1 || true
-            adb shell am start -W -n com.awadkhalil.teamtrack/.MainActivity | tee -a net.txt
-            prev=0
-            for t in 8 16 30 45; do
-              sleep $((t - prev)); prev=$t
-              adb exec-out screencap -p > shot-${t}s.png
-              printf '%s pid=%s\n' "$t" "$(adb shell pidof com.awadkhalil.teamtrack | tr -d '\r')" >> pid.txt
+            adb shell getprop net.dns1 >> net.txt 2>&1
+            adb shell ping -c 2 teamtrack.alwaysdata.net >> net.txt 2>&1
+            adb shell am start -n com.awadkhalil.teamtrack/.MainActivity >> net.txt 2>&1
+            for i in 1 2 3 4 5 6 7 8; do
+              sleep 5
+              echo "t=$((i*5))s focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r') pid=$(adb shell pidof com.awadkhalil.teamtrack | tr -d '\r')" >> timeline.txt
+              adb exec-out screencap -p > shot-$((i*5))s.png
             done
-            adb shell pidof com.awadkhalil.teamtrack > pid-final.txt || true
-            adb logcat -d > logcat-full.txt || true
-            adb logcat -d -b crash > crash.txt || true
-            adb shell dumpsys activity activities | head -60 > activity.txt || true
-            adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1 || true
-            (grep -o 'text="[^"]*"' ui.xml | head -40) > ui-text.txt 2>&1 || true
-            cp shot-45s.png android-launch.png || true
+            adb logcat -d > logcat-full.txt
+            adb logcat -d -b crash > crash.txt
+            grep -iE "teamtrack|flutter|chromium|FATAL|ANR" logcat-full.txt | tail -100 > logcat-filtered.txt
+            adb shell dumpsys meminfo com.awadkhalil.teamtrack | head -25 > meminfo.txt 2>&1
+            cp shot-40s.png android-launch.png
+            exit 0
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-evidence, path: "shot-*.png\nlogcat-full.txt\ncrash.txt\nactivity.txt\npid.txt\npid-final.txt\nnet.txt\nui-text.txt\nui.xml" }
+        with: { name: android-evidence, path: "shot-*.png\ntimeline.txt\nlogcat-full.txt\nlogcat-filtered.txt\ncrash.txt\nmeminfo.txt\nnet.txt" }
   release:
     needs: [android, android-emulator]
     runs-on: ubuntu-latest
@@ -88,8 +86,8 @@ jobs:
         with: { name: apk }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.3
-          name: TeamTrack v2.0.3
+          tag_name: v2.0.4
+          name: TeamTrack v2.0.4
           body: |
             TeamTrack - إدارة فرق كرة القدم (تطبيق أندرويد).
 
